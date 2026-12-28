@@ -8,42 +8,60 @@ services:
       MYSQL_USER: user
       MYSQL_PASSWORD: password
     ports:
-      - "3306:3306"
+      - "127.0.0.1:3306:3306"
     volumes:
       - mysql_data:/var/lib/mysql
       - ./migrations:/docker-entrypoint-initdb.d
+    healthcheck:
+      # Over TCP: during the first start MySQL runs the migrations with the network off
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uuser", "-ppassword"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
   redis:
     image: redis:7
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     volumes:
       - redis_data:/data
   kafka:
-    image: bitnami/kafka:3.6
+    # Bitnami moved its free images to bitnamilegacy, where they get no more updates
+    image: bitnamilegacy/kafka:3.6
     environment:
       KAFKA_BROKER_ID: 1
       KAFKA_CFG_ZOOKEEPER_CONNECT: zookeeper:2181
-      KAFKA_CFG_LISTENERS: PLAINTEXT://:9092
-      KAFKA_CFG_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
+      # 9092 is for programs on your machine, 29092 for the other containers
+      KAFKA_CFG_LISTENERS: HOST://:9092,DOCKER://:29092
+      KAFKA_CFG_ADVERTISED_LISTENERS: HOST://127.0.0.1:9092,DOCKER://kafka:29092
+      KAFKA_CFG_LISTENER_SECURITY_PROTOCOL_MAP: HOST:PLAINTEXT,DOCKER:PLAINTEXT
+      KAFKA_CFG_INTER_BROKER_LISTENER_NAME: DOCKER
       ALLOW_PLAINTEXT_LISTENER: "yes"
     ports:
-      - "9092:9092"
+      - "127.0.0.1:9092:9092"
     depends_on:
       - zookeeper
   zookeeper:
-    image: bitnami/zookeeper:3.8
+    image: bitnamilegacy/zookeeper:3.8
     ports:
-      - "2181:2181"
+      - "127.0.0.1:2181:2181"
     environment:
       ALLOW_ANONYMOUS_LOGIN: "yes"
   app:
     build: .
     env_file:
       - .env
+    environment:
+      # The addresses in .env are for `cargo run`; inside Docker the services have these names
+      DATABASE_URL: mysql://user:password@mysql:3306/rust_stack
+      REDIS_URL: redis://redis:6379
+      KAFKA_BROKERS: kafka:29092
     depends_on:
-      - mysql
-      - redis
-      - kafka
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      kafka:
+        condition: service_started
     ports:
       - "3000:3000"
       - "4000:4000"

@@ -7,7 +7,7 @@ pub mod jwt;
 pub mod socket;
 
 pub use mysql::{MySqlUserRepository, create_mysql_pool};
-pub use redis::{RedisCacheRepository, create_redis_manager};
+pub use redis::RedisCacheRepository;
 pub use kafka::{KafkaMessageQueue, create_kafka_producer, create_kafka_consumer};
 pub use jwt::{encode_jwt, decode_jwt, JwtSecret};
 pub use socket::start_socket_server;

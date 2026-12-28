@@ -17,3 +17,6 @@ fn internal_error(cause: String) -> StatusCode {
     tracing::error!("Request failed: {}", cause);
     StatusCode::INTERNAL_SERVER_ERROR
 }
+
+#[cfg(test)]
+mod tests;

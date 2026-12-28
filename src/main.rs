@@ -4,10 +4,10 @@ mod application;
 mod infrastructure;
 mod interface;
 
-use axum::serve;
+use axum::{serve, Extension};
 use std::sync::Arc;
 use tokio::runtime::Runtime;
-use infrastructure::{create_mysql_pool, create_redis_manager, MySqlUserRepository, RedisCacheRepository, create_kafka_producer, create_kafka_consumer, KafkaMessageQueue, start_socket_server};
+use infrastructure::{create_mysql_pool, create_redis_manager, MySqlUserRepository, RedisCacheRepository, create_kafka_producer, create_kafka_consumer, KafkaMessageQueue, start_socket_server, JwtSecret};
 use interface::{user_routes, cache_routes, kafka_routes, auth_routes};
 
 fn main() {
@@ -23,7 +23,10 @@ fn main() {
             std::process::exit(1);
         }
     };
-    tracing::info!(?config, "Configuration loaded");
+    tracing::info!("Configuration loaded");
+    if config.dev_token_endpoint {
+        tracing::warn!("DEV_TOKEN_ENDPOINT is on: /auth/token signs any claims for any caller. Never do this in production");
+    }
 
     let rt = Runtime::new().unwrap();
     rt.block_on(async move {
@@ -39,7 +42,8 @@ fn main() {
         let app = user_routes(user_repo.clone())
             .merge(cache_routes(cache_repo.clone()))
             .merge(kafka_routes(mq_repo.clone()))
-            .merge(auth_routes());
+            .merge(auth_routes(config.dev_token_endpoint))
+            .layer(Extension(JwtSecret(config.jwt_secret)));
         tracing::info!("Starting server on 0.0.0.0:3000");
         let listener = tokio::net::TcpListener::bind("0.0.0.0:3000").await.unwrap();
         serve(listener, app.into_make_service()).await.unwrap();

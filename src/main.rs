@@ -6,6 +6,7 @@ mod interface;
 
 use axum::{serve, Extension};
 use std::future::IntoFuture;
+use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::net::TcpListener;
@@ -44,16 +45,18 @@ fn main() {
         let kafka_consumer = create_kafka_consumer(&config.kafka_brokers, "rust-stack-group");
         let mq_repo = Arc::new(KafkaMessageQueue::new(kafka_producer, kafka_consumer));
         // Start socket server in background
-        let socket_listener = TcpListener::bind("0.0.0.0:4000").await.expect("Failed to bind TCP socket");
-        tracing::info!("Socket server listening on 0.0.0.0:4000");
+        let socket_address = SocketAddr::new(config.bind_address, 4000);
+        let socket_listener = TcpListener::bind(socket_address).await.expect("Failed to bind TCP socket");
+        tracing::info!("Socket server listening on {}", socket_address);
         tokio::spawn(start_socket_server(socket_listener));
         let app = user_routes(user_repo.clone())
             .merge(cache_routes(cache_repo.clone()))
             .merge(kafka_routes(mq_repo.clone()))
             .merge(auth_routes(config.dev_token_endpoint))
             .layer(Extension(JwtSecret(config.jwt_secret)));
-        tracing::info!("Starting server on 0.0.0.0:3000");
-        let listener = TcpListener::bind("0.0.0.0:3000").await.unwrap();
+        let http_address = SocketAddr::new(config.bind_address, 3000);
+        tracing::info!("Starting server on {}", http_address);
+        let listener = TcpListener::bind(http_address).await.unwrap();
         let server = serve(listener, app.into_make_service()).with_graceful_shutdown(stop_signal());
         let server = tokio::spawn(server.into_future());
         let time_is_up = async {

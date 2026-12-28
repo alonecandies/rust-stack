@@ -1,6 +1,7 @@
 // Config layer: configuration loading
 
 use serde::Deserialize;
+use std::net::{IpAddr, Ipv4Addr};
 use std::path::Path;
 
 /// HS256 needs a key of at least 256 bits (RFC 7518, section 3.2).
@@ -16,6 +17,13 @@ pub struct AppConfig {
     /// Development only: adds `/auth/token`, which signs any claims for any caller.
     #[serde(default)]
     pub dev_token_endpoint: bool,
+    /// Who can reach both servers: `127.0.0.1` is this machine only, `0.0.0.0` is the whole network.
+    #[serde(default = "this_machine_only")]
+    pub bind_address: IpAddr,
+}
+
+fn this_machine_only() -> IpAddr {
+    Ipv4Addr::LOCALHOST.into()
 }
 
 impl AppConfig {
@@ -83,6 +91,22 @@ mod tests {
         assert_eq!(flag(&[secret]), Ok(false));
         assert_eq!(flag(&[secret, ("DEV_TOKEN_ENDPOINT", "true")]), Ok(true));
         assert!(flag(&[secret, ("DEV_TOKEN_ENDPOINT", "")]).is_err());
+    }
+
+    /// The examples have no login, so other machines must not reach them unless somebody asks for that.
+    #[test]
+    fn listens_on_this_machine_only_unless_asked_for_more() {
+        let secret = ("JWT_SECRET", "a-secret-of-32-bytes-for-tests-1");
+        let address = |vars: &[_]| load(vars).map(|cfg| cfg.bind_address.to_string());
+        assert_eq!(address(&[secret]).as_deref(), Ok("127.0.0.1"));
+        for open in ["0.0.0.0", "::"] {
+            let asked_for = address(&[secret, ("BIND_ADDRESS", open)]);
+            assert_eq!(asked_for.as_deref(), Ok(open));
+        }
+        for wrong in ["", "localhost", "0.0.0.0:3000"] {
+            let refused = address(&[secret, ("BIND_ADDRESS", wrong)]);
+            assert!(refused.is_err(), "accepted {wrong:?}");
+        }
     }
 
     #[test]

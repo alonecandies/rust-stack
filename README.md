@@ -31,7 +31,7 @@ To run the backend app inside Docker (standalone):
 
 ```sh
 docker build -t rust-stack .
-docker run --env-file .env -p 3000:3000 -p 4000:4000 rust-stack
+docker run --env-file .env -p 127.0.0.1:3000:3000 -p 127.0.0.1:4000:4000 rust-stack
 ```
 
 The image contains no settings and no secrets: they come from `--env-file`. Inside the container `localhost` is the container itself, so `.env` needs addresses that it can reach, for example `host.docker.internal` for MySQL and Redis on your own machine (Docker Desktop). A Kafka broker must also advertise such an address. The one in `docker-compose.yml` advertises `127.0.0.1`, so with that broker run the app through Docker Compose too.
@@ -42,7 +42,9 @@ To run the full stack (app + MySQL + Redis + Kafka) with Docker Compose:
 docker-compose up --build
 ```
 
-When using Docker Compose, the backend app is available at `localhost:3000` (HTTP) and `localhost:4000` (TCP socket). All services (MySQL, Redis, Kafka, Zookeeper) are started together for a full-stack local environment. These four can only be reached from your own machine, because their passwords are public or missing.
+When using Docker Compose, the backend app is available at `localhost:3000` (HTTP) and `localhost:4000` (TCP socket). All services (MySQL, Redis, Kafka, Zookeeper) are started together for a full-stack local environment.
+
+Only your own machine can reach any of this: the passwords of these four services are public or missing, and the examples of the app have no login. To open the app to your network, first add a login. Then set `BIND_ADDRESS=0.0.0.0` for `cargo run`, or take `127.0.0.1:` away from its two ports in `docker-compose.yml` or `docker run`.
 
 ## Project Structure
 
